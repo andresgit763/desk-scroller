@@ -1,23 +1,19 @@
 # Desk Scroller
 
-Two quick taps on the desk go back one item. A short swipe goes forward. A long drag keeps scrolling. Can you tell those gestures apart from the sound alone?
+I built Desk Scroller to scroll by sliding a finger across my desk. It uses sound to tell a double tap (`previous`) from a short swipe (`next`) or a long drag (`scroll`).
 
-![The demo signal shows two sharp taps 320 milliseconds apart, a short swipe and a longer drag.](gestures.svg)
+![Two taps 320 ms apart, followed by a 350 ms swipe and a 1.3 s drag](gestures.svg)
 
-This is the gesture detector from a desktop scrolling experiment. The demo generates the sound waves in memory and prints the actions it recognizes. It never opens a microphone, plays audio or controls your computer.
+## Demo
 
-## Try it
-
-Use Python 3.10 or later. These commands install NumPy in a virtual environment and run the demo on macOS or Linux.
+[demo.py](demo.py) generates the waveform above and prints the detected gestures. It uses Python 3.10+ and NumPy.
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python demo.py
+python3 -m pip install -r requirements.txt
+python3 demo.py
 ```
-
-The example uses a fixed random seed.
 
 ```text
 Onset    Gesture       Crest    Sustain    Scroll intent
@@ -27,22 +23,18 @@ Onset    Gesture       Crest    Sustain    Scroll intent
  2.43s   drag         16.6 dB     96%      scroll
 ```
 
-The first tap has a sharp peak and fades quickly. **Crest** measures how far the peak rises above the root mean square level of the event. **Sustain** measures how much of the event stays within 12 dB of its loudest short window. The swipe stays loud for most of the event.
+The taps land 320 ms apart, inside the 450 ms window for a double tap. Changing the gap in `demo.py` from `s.room(0.25)` to `s.room(0.6)` gives two single taps.
 
-Try changing `s.room(0.25)` in [demo.py](demo.py) to `s.room(0.6)`. The two taps now fall outside the 450 ms pairing window, so neither asks to scroll.
+## Detection
 
-## How detection works
+The [detector](desk_scroller.py) tracks background noise in 16 ms frames. When the signal rises 15 dB above that level, the detector starts an event and includes the previous 48 ms to catch the start of a tap.
 
-1. [The detector](desk_scroller.py) splits 48 kHz mono samples into 16 ms frames. It uses the first eight frames to estimate the background level.
-2. A rise of 15 dB starts an event. The detector keeps up to 48 ms of preceding audio to capture the start of the sound. Six quiet frames close the event.
-3. The classifier checks the duration, attack, crest, sustain and energy in low and high frequencies. A lone tap has no effect. Two taps close together request the previous item. A swipe requests the next item and a sustained drag requests scrolling.
+A tap peaks sharply and dies away. A swipe stays loud for most of the stroke. The **crest factor** is the ratio of peak amplitude to RMS amplitude, in dB. **Sustain** is the fraction of 8 ms windows within 12 dB of the loudest one. The classifier also uses duration, attack time and the energy below 350 Hz and above 4 kHz.
 
-To process a stream, pass successive blocks of mono samples in the range `[-1, 1]` to `Detector.feed()`. Each call returns completed events. Call `finish()` once at the end to flush a partial frame and reset the detector.
+`Detector.feed()` takes blocks of 48 kHz mono samples in `[-1, 1]` and returns completed events. Start with 128 ms of room noise. Call `finish()` to flush the last event and reset the detector.
 
-## Tests and limits
+Run the [tests](test_desk_scroller.py) with `python3 -m unittest -v`.
 
-Run `python -m unittest -v` to check the [synthetic cases](test_desk_scroller.py), including background noise, timing, partial frames and irregular block sizes.
+## References
 
-The thresholds are experimental. A keyboard click can resemble a tap, and a different surface can change the sound of a swipe. These tests establish repeatable behavior on generated signals. Real-world accuracy is unmeasured.
-
-The design draws on the surface interaction work in *Scratch Input* and *Knocker*, acoustic feature ideas from *PrintListener*, and the sound detection approach in *parrot.py*.
+The design draws on *Scratch Input* and *Knocker*. I used *PrintListener* and *parrot.py* as references for sound detection.
